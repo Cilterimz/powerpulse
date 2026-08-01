@@ -3,43 +3,65 @@ import { View, Text, StyleSheet, FlatList } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAppStore } from '../store/useAppStore';
-import { Card } from '../components/Card';    
-import { Metric } from '../components/Metric';  
+import { Card } from '../components/Card';
+import { ProgressBar } from '../components/ProgressBar';
+import { InsightRow } from '../components/InsightRow';
+import { aggregateMonthly, compareHousehold, estimateCarbon, predictMonthlyBill } from '../services/analytics';
 import { bestTimeSuggestion, getTariffPeriod } from '../utils/tariffs';
 
 function formatEur(v: number) {
-  return `€${v.toFixed(2)}`;
+  return `EUR ${v.toFixed(2)}`;
 }
 
 export function HomeScreen() {
   const appliances = useAppStore((s) => s.appliances);
   const tickMinute = useAppStore((s) => s.tickMinute);
+  const recordTodaySnapshot = useAppStore((s) => s.recordTodaySnapshot);
+  const refreshNotifications = useAppStore((s) => s.refreshNotifications);
   const totalLoad = useAppStore((s) => s.getTotalLoadW());
   const todayKWh = useAppStore((s) => s.getTodayKWh());
   const costEur = useAppStore((s) => s.getEstimatedCostEurToday());
+  const dailyHistory = useAppStore((s) => s.dailyHistory);
+  const budget = useAppStore((s) => s.budget);
+  const previousMonthCostEur = useAppStore((s) => s.previousMonthCostEur);
+  const insights = useAppStore((s) => s.getEnergyInsights());
   const tariff = useMemo(() => getTariffPeriod(), []);
-
-  const isHighLoad = totalLoad >= 1500;
 
   const active = useMemo(
     () => appliances.filter((a) => a.isOn).sort((a, b) => b.wattage - a.wattage),
     [appliances]
   );
+  const isHighLoad = totalLoad >= 1500;
+  const monthly = useMemo(() => aggregateMonthly(dailyHistory), [dailyHistory]);
+  const bill = useMemo(
+    () =>
+      predictMonthlyBill({
+        history: dailyHistory,
+        todayKWh,
+        todayCostEur: costEur,
+        monthToDateKWh: monthly.kWh,
+        previousMonth: { monthISO: 'previous', totalKWh: 0, totalCostEur: previousMonthCostEur },
+      }),
+    [costEur, dailyHistory, monthly.kWh, previousMonthCostEur, todayKWh]
+  );
+  const carbon = useMemo(() => estimateCarbon(todayKWh, Math.max(monthly.kWh, todayKWh)), [monthly.kWh, todayKWh]);
+  const comparison = useMemo(() => compareHousehold(dailyHistory, todayKWh), [dailyHistory, todayKWh]);
+  const budgetUsed = budget.monthlyLimitEur > 0 ? bill.projectedCostEur / budget.monthlyLimitEur : 0;
 
   useEffect(() => {
+    recordTodaySnapshot();
+    refreshNotifications();
     const id = setInterval(() => tickMinute(), 60 * 1000);
     return () => clearInterval(id);
-  }, [tickMinute]);
+  }, [recordTodaySnapshot, refreshNotifications, tickMinute]);
 
   const ListHeader = (
     <View style={styles.headerContent}>
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>PowerPulse</Text>
-        <Text style={styles.subtitle}>Kosovo Energy Monitor</Text>
+        <Text style={styles.subtitle}>Live household energy intelligence</Text>
       </View>
 
-      {/* Hero load card */}
       <Card style={styles.heroCard}>
         <Text style={styles.heroLabel}>Current Load</Text>
         <Text style={[styles.heroValue, isHighLoad && styles.heroValueHigh]}>
@@ -57,7 +79,6 @@ export function HomeScreen() {
         </View>
       </Card>
 
-      {/* Stats row */}
       <View style={styles.statsRow}>
         <Card style={styles.statCard}>
           <Text style={styles.statLabel}>Today</Text>
@@ -72,14 +93,51 @@ export function HomeScreen() {
         <Card style={styles.statCard}>
           <Text style={styles.statLabel}>Tariff</Text>
           <Text style={styles.statValue}>{tariff === 'day' ? 'DAY' : 'NIGHT'}</Text>
-          <Text style={styles.statUnit}>{tariff === 'day' ? '08–23h' : '23–08h'}</Text>
+          <Text style={styles.statUnit}>{tariff === 'day' ? '08-22h' : '22-08h'}</Text>
         </Card>
       </View>
 
-      {/* Suggestion */}
       <Text style={styles.suggestion}>{bestTimeSuggestion()}</Text>
 
-      {/* Active appliances section header */}
+      <Card style={styles.billCard}>
+        <View style={styles.billHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sectionTitle}>Monthly bill prediction</Text>
+            <Text style={styles.billSub}>Projected from current usage pace</Text>
+          </View>
+          <Text style={styles.billValue}>{formatEur(bill.projectedCostEur)}</Text>
+        </View>
+        <ProgressBar value={budgetUsed} color={budgetUsed > 1 ? '#FF4D6D' : budgetUsed > 0.8 ? '#FFD166' : '#16BD66'} />
+        <View style={styles.billMetaRow}>
+          <Text style={styles.billMeta}>Budget {formatEur(budget.monthlyLimitEur)}</Text>
+          <Text style={[styles.billMeta, budgetUsed > 1 ? { color: '#FF4D6D' } : null]}>
+            {budgetUsed > 1 ? 'Overspending predicted' : `${formatEur(Math.max(0, budget.monthlyLimitEur - bill.projectedCostEur))} left`}
+          </Text>
+        </View>
+      </Card>
+
+      <View style={styles.statsRow}>
+        <Card style={styles.statCard}>
+          <Text style={styles.statLabel}>CO2 today</Text>
+          <Text style={styles.statValue}>{carbon.todayKg.toFixed(1)}kg</Text>
+          <Text style={styles.statUnit}>estimated</Text>
+        </Card>
+        <Card style={styles.statCard}>
+          <Text style={styles.statLabel}>Vs average</Text>
+          <Text style={[styles.statValue, comparison.dailyDeltaPercent > 0 ? { color: '#FFD166' } : { color: '#16BD66' }]}>
+            {Math.abs(comparison.dailyDeltaPercent).toFixed(0)}%
+          </Text>
+          <Text style={styles.statUnit}>{comparison.dailyDeltaPercent > 0 ? 'above' : 'below'}</Text>
+        </Card>
+      </View>
+
+      <Card style={{ gap: 12 }}>
+        <Text style={styles.sectionTitle}>Smart insight</Text>
+        {insights.slice(0, 2).map((insight) => (
+          <InsightRow key={insight.id} title={insight.title} body={insight.body} severity={insight.severity} />
+        ))}
+      </Card>
+
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Active appliances</Text>
         <Text style={styles.sectionMeta}>{active.length} ON</Text>
@@ -108,34 +166,19 @@ export function HomeScreen() {
           </View>
         </Card>
       )}
-      ListEmptyComponent={
-        <Text style={styles.emptyText}>No active appliances — turn something on in Appliances.</Text>
-      }
+      ListEmptyComponent={<Text style={styles.emptyText}>No active appliances. Turn something on in Appliances.</Text>}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#0B1220',
-  },
-  headerContent: {
-    padding: 20,
-    gap: 14,
-  },
-  listContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 32,
-    gap: 8,
-  },
+  screen: { flex: 1, backgroundColor: '#0B1220' },
+  headerContent: { padding: 20, gap: 14 },
+  listContent: { paddingHorizontal: 20, paddingBottom: 32, gap: 8 },
   itemCard: {},
-
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
-
-  /* Hero */
   heroCard: { alignItems: 'center', paddingVertical: 28, gap: 10 },
   heroLabel: { color: '#5A7099', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
   heroValue: { color: '#16BD66', fontSize: 52, fontWeight: '900', lineHeight: 58 },
@@ -155,22 +198,21 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontWeight: '700' },
   badgeTextLow: { color: '#16BD66' },
   badgeTextHigh: { color: '#FF4D6D' },
-
-  /* Stats */
   statsRow: { flexDirection: 'row', gap: 10 },
   statCard: { flex: 1, alignItems: 'center', paddingVertical: 16, gap: 2 },
   statLabel: { color: '#5A7099', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
   statValue: { color: '#EAF0FF', fontSize: 18, fontWeight: '900' },
   statUnit: { color: '#5A7099', fontSize: 11, fontWeight: '600' },
-
   suggestion: { color: '#5A7099', fontSize: 13, fontWeight: '600', textAlign: 'center' },
-
-  /* Section */
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sectionTitle: { color: '#EAF0FF', fontSize: 15, fontWeight: '800' },
+  sectionTitle: { color: '#EAF0FF', fontSize: 15, fontWeight: '900' },
   sectionMeta: { color: '#5A7099', fontSize: 13, fontWeight: '700' },
-
-  /* Items */
+  billCard: { gap: 12 },
+  billHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  billSub: { color: '#7F92B8', fontWeight: '600', marginTop: 3, fontSize: 12 },
+  billValue: { color: '#EAF0FF', fontSize: 20, fontWeight: '900' },
+  billMetaRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  billMeta: { color: '#7F92B8', fontWeight: '700', fontSize: 12 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   itemName: { color: '#EAF0FF', fontWeight: '700', fontSize: 14 },
   itemSub: { color: '#5A7099', fontSize: 13, marginTop: 2 },
@@ -186,6 +228,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   tagText: { color: '#16BD66', fontWeight: '800', fontSize: 11 },
-
   emptyText: { color: '#5A7099', fontWeight: '600', textAlign: 'center', paddingVertical: 12 },
 });

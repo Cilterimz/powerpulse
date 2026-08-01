@@ -1,13 +1,33 @@
-import { create } from 'zustand/index.js';
-import { persist, createJSONStorage } from 'zustand/middleware.js';
+import { create } from 'zustand';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { Appliance } from '../models/appliance';
 import type { Challenge } from '../models/challenge';
 import type { RewardsState } from '../models/rewards';
-import { totalLoadW, todayEnergyKWh, applianceEnergyKWh } from '../utils/energy';
-import { estimateCostEur, getTariffPeriod } from '../utils/tariffs';
+import type {
+  ApplianceSchedule,
+  BudgetGoal,
+  DailyUsagePoint,
+  EnergyInsight,
+  HealthAlert,
+  HourlyUsagePoint,
+  NotificationItem,
+} from '../models/analytics';
+import { totalLoadW, todayEnergyKWh, applianceEnergyKWh, householdEnergyByTariff, energyKWhFromWattsMinutes } from '../utils/energy';
+import { estimateCostForUsage, getTariffPeriod, tariffPeriodForMinuteBucket } from '../utils/tariffs';
 import { toISODate } from '../utils/time';
+import {
+  buildTodaySnapshot,
+  aggregateMonthBeforeDate,
+  aggregateMonthly,
+  detectHealthAlerts,
+  predictMonthlyBill,
+  upsertTodayHistory,
+} from '../services/analytics';
+import { defaultInsightProvider } from '../services/insights';
+import { buildSchedule } from '../services/scheduling';
+import { buildSmartNotifications } from '../services/notifications';
 
 type User = {
   name: string;
@@ -19,19 +39,22 @@ type HouseholdProfile = {
   members: number;
 };
 
-type DailyPoint = { dateISO: string; kWh: number };
-
 type AppState = {
   household: HouseholdProfile;
   appliances: Appliance[];
 
   // Usage tracking
   monthToDateKWh: number;
-  dailyHistory: DailyPoint[]; // last N days
+  dailyHistory: DailyUsagePoint[]; // last N days
+  hourlyUsage: HourlyUsagePoint[];
+  previousMonthCostEur: number;
+  budget: BudgetGoal;
 
   // Rewards & challenges
   rewards: RewardsState;
   challenge: Challenge;
+  schedules: ApplianceSchedule[];
+  notifications: NotificationItem[];
 
   // Auth
   user: User | null;
@@ -45,32 +68,40 @@ type AppState = {
   getEstimatedCostEurToday: () => number;
   getTariffPeriod: () => 'day' | 'night';
   getMostConsumingAppliance: () => Appliance | undefined;
+  getEnergyInsights: () => EnergyInsight[];
+  getHealthAlerts: () => HealthAlert[];
 
   // Actions
   setHousehold: (profile: Partial<HouseholdProfile>) => void;
   toggleAppliance: (id: string) => void;
   tickMinute: () => void;
+  recordTodaySnapshot: () => void;
   addAppliance: (input: { name: string; wattage: number }) => void;
   removeAppliance: (id: string) => void;
   updateAppliance: (id: string, patch: Partial<Pick<Appliance, 'name' | 'wattage'>>) => void;
+  scheduleAppliance: (id: string, durationMinutes?: number) => void;
+  cancelSchedule: (id: string) => void;
 
   startChallenge: () => void;
   completeChallengeIfEligible: () => boolean;
 
   setNotificationsEnabled: (v: boolean) => void;
+  refreshNotifications: () => void;
+  markNotificationRead: (id: string) => void;
+  setMonthlyBudget: (monthlyLimitEur: number) => void;
   login: (email: string, name: string) => void;
   logout: () => void;
   resetAll: () => void;
 };
 
-const PRELOAD: Array<{ name: string; wattage: number }> = [
-  { name: 'Washing Machine', wattage: 900 },
-  { name: 'Dishwasher', wattage: 1800 },
-  { name: 'Refrigerator', wattage: 500 },
-  { name: 'TV', wattage: 100 },
-  { name: 'Kettle', wattage: 1500 },
-  { name: 'Lights', wattage: 10 },
-  { name: 'Laptop', wattage: 70 },
+const PRELOAD: Array<Pick<Appliance, 'name' | 'wattage' | 'dutyCycle' | 'category' | 'averageDailyMinutes' | 'standbyWattage'>> = [
+  { name: 'Washing Machine', wattage: 500, dutyCycle: 0.9, category: 'laundry', averageDailyMinutes: 70, standbyWattage: 1 },
+  { name: 'Dishwasher', wattage: 1200, dutyCycle: 0.75, category: 'dishwasher', averageDailyMinutes: 90, standbyWattage: 1 },
+  { name: 'Refrigerator', wattage: 150, dutyCycle: 0.35, category: 'cold', averageDailyMinutes: 1440, standbyWattage: 0 },
+  { name: 'TV', wattage: 90, dutyCycle: 1, category: 'electronics', averageDailyMinutes: 240, standbyWattage: 1 },
+  { name: 'Kettle', wattage: 2200, dutyCycle: 1, category: 'cooking', averageDailyMinutes: 10, standbyWattage: 0 },
+  { name: 'Lights', wattage: 80, dutyCycle: 1, category: 'lighting', averageDailyMinutes: 300, standbyWattage: 0 },
+  { name: 'Laptop', wattage: 60, dutyCycle: 0.75, category: 'electronics', averageDailyMinutes: 360, standbyWattage: 1 },
 ];
 
 function uid() {
@@ -83,8 +114,15 @@ function initialAppliances(): Appliance[] {
     id: uid(),
     name: p.name,
     wattage: p.wattage,
+    normalWattage: p.wattage,
+    dutyCycle: p.dutyCycle,
+    category: p.category,
+    averageDailyMinutes: p.averageDailyMinutes,
+    standbyWattage: p.standbyWattage,
     isOn: p.name === 'Refrigerator', // realistic default
     todayMinutes: 0,
+    todayDayMinutes: 0,
+    todayNightMinutes: 0,
     createdAt: now,
   }));
 }
@@ -124,8 +162,13 @@ export const useAppStore = create<AppState>()(
       appliances: initialAppliances(),
       monthToDateKWh: 0,
       dailyHistory: [],
+      hourlyUsage: [],
+      previousMonthCostEur: 0,
+      budget: { monthlyLimitEur: 75 },
       rewards: initialRewards(),
       challenge: initialChallenge(),
+      schedules: [],
+      notifications: [],
       user: null,
       notificationsEnabled: true,
 
@@ -133,12 +176,12 @@ export const useAppStore = create<AppState>()(
       getTodayKWh: () => todayEnergyKWh(get().appliances),
       getTariffPeriod: () => getTariffPeriod(),
       getEstimatedCostEurToday: () => {
-        const kWh = get().getTodayKWh();
-        const period = get().getTariffPeriod();
-        return estimateCostEur({
-          period,
-          monthToDateKWh: get().monthToDateKWh,
-          addKWh: kWh,
+        const usage = householdEnergyByTariff(get().appliances);
+        const monthBeforeToday = aggregateMonthBeforeDate(get().dailyHistory);
+        return estimateCostForUsage({
+          dayKWh: usage.dayKWh,
+          nightKWh: usage.nightKWh,
+          monthToDateKWh: monthBeforeToday.kWh,
         });
       },
       getMostConsumingAppliance: () => {
@@ -148,27 +191,101 @@ export const useAppStore = create<AppState>()(
           .slice()
           .sort((a, b) => applianceEnergyKWh(b) - applianceEnergyKWh(a))[0];
       },
+      getEnergyInsights: () => {
+        const s = get();
+        const todaySnapshot = buildTodaySnapshot({
+          appliances: s.appliances,
+          monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory).kWh,
+          existing: s.dailyHistory.find((point) => point.dateISO === toISODate(new Date())),
+        });
+        return defaultInsightProvider.generate({
+          appliances: s.appliances,
+          todayKWh: todaySnapshot.kWh,
+          todayCostEur: todaySnapshot.costEur,
+          history: upsertTodayHistory(s.dailyHistory, todaySnapshot),
+        });
+      },
+      getHealthAlerts: () => detectHealthAlerts(get().appliances, get().getTodayKWh()),
 
       setHousehold: (profile) =>
         set((s) => ({ household: { ...s.household, ...profile } })),
 
       toggleAppliance: (id) =>
-        set((s) => ({
-          appliances: s.appliances.map((a) =>
+        set((s) => {
+          const appliances = s.appliances.map((a) =>
             a.id === id ? { ...a, isOn: !a.isOn } : a
-          ),
-        })),
+          );
+          const snapshot = buildTodaySnapshot({
+            appliances,
+            monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory).kWh,
+            existing: s.dailyHistory.find((point) => point.dateISO === toISODate(new Date())),
+          });
+          return {
+            appliances,
+            dailyHistory: upsertTodayHistory(s.dailyHistory, snapshot),
+          };
+        }),
 
       /**
        * Simulate real-time usage: every minute, active appliances accumulate 1 minute.
        * This keeps the prototype "alive" without needing background services.
        */
       tickMinute: () =>
-        set((s) => ({
-          appliances: s.appliances.map((a) =>
-            a.isOn ? { ...a, todayMinutes: a.todayMinutes + 1 } : a
-          ),
-        })),
+        set((s) => {
+          const now = new Date();
+          const bucket = tariffPeriodForMinuteBucket(new Date());
+          const tariff = getTariffPeriod(now);
+          const currentLoadW = totalLoadW(s.appliances);
+          const minuteKWh = energyKWhFromWattsMinutes(currentLoadW, 1);
+          const minuteCostEur = estimateCostForUsage({
+            dayKWh: tariff === 'day' ? minuteKWh : 0,
+            nightKWh: tariff === 'night' ? minuteKWh : 0,
+            monthToDateKWh: s.monthToDateKWh,
+          });
+          const appliances = s.appliances.map((a) =>
+            a.isOn
+              ? {
+                  ...a,
+                  todayMinutes: a.todayMinutes + 1,
+                  [bucket]: (a[bucket] ?? 0) + 1,
+                }
+              : a
+          );
+          const snapshot = buildTodaySnapshot({
+            appliances,
+            monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory, now).kWh,
+            existing: s.dailyHistory.find((point) => point.dateISO === toISODate(new Date())),
+          });
+          const dailyHistory = upsertTodayHistory(s.dailyHistory, snapshot);
+          const monthly = aggregateMonthly(dailyHistory, now);
+          const hourlyUsage = upsertHourlyUsage(s.hourlyUsage, {
+            hour: now.getHours(),
+            kWh: minuteKWh,
+            costEur: minuteCostEur,
+            tariff,
+          });
+          return {
+            appliances,
+            dailyHistory,
+            hourlyUsage,
+            monthToDateKWh: monthly.kWh,
+          };
+        }),
+
+      recordTodaySnapshot: () =>
+        set((s) => {
+          const snapshot = buildTodaySnapshot({
+            appliances: s.appliances,
+            monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory).kWh,
+            existing: s.dailyHistory.find((point) => point.dateISO === toISODate(new Date())),
+          });
+          const dailyHistory = upsertTodayHistory(s.dailyHistory, snapshot);
+          const monthly = aggregateMonthly(dailyHistory);
+          return {
+            dailyHistory,
+            monthToDateKWh: monthly.kWh,
+          };
+        }),
 
       addAppliance: (input) =>
         set((s) => ({
@@ -177,8 +294,15 @@ export const useAppStore = create<AppState>()(
               id: uid(),
               name: input.name.trim() || 'New Appliance',
               wattage: Math.max(1, Math.round(input.wattage)),
+              normalWattage: Math.max(1, Math.round(input.wattage)),
+              dutyCycle: 1,
+              category: 'other',
+              standbyWattage: 0,
+              averageDailyMinutes: 120,
               isOn: false,
               todayMinutes: 0,
+              todayDayMinutes: 0,
+              todayNightMinutes: 0,
               createdAt: Date.now(),
             },
             ...s.appliances,
@@ -202,6 +326,26 @@ export const useAppStore = create<AppState>()(
                       ? Math.max(1, Math.round(patch.wattage))
                       : a.wattage,
                 }
+          ),
+        })),
+
+      scheduleAppliance: (id, durationMinutes = 60) =>
+        set((s) => {
+          const appliance = s.appliances.find((a) => a.id === id);
+          if (!appliance) return {};
+          const schedule = buildSchedule(appliance, durationMinutes);
+          return {
+            schedules: [schedule, ...s.schedules].slice(0, 20),
+            appliances: s.appliances.map((a) =>
+              a.id === id ? { ...a, scheduledStartAt: schedule.startAt } : a
+            ),
+          };
+        }),
+
+      cancelSchedule: (id) =>
+        set((s) => ({
+          schedules: s.schedules.map((schedule) =>
+            schedule.id === id ? { ...schedule, status: 'cancelled' } : schedule
           ),
         })),
 
@@ -281,6 +425,41 @@ export const useAppStore = create<AppState>()(
 
       setNotificationsEnabled: (v) => set({ notificationsEnabled: v }),
 
+      refreshNotifications: () =>
+        set((s) => {
+          if (!s.notificationsEnabled) return {};
+          const billPrediction = predictMonthlyBill({
+            history: s.dailyHistory,
+            todayKWh: s.getTodayKWh(),
+            todayCostEur: s.getEstimatedCostEurToday(),
+            monthToDateKWh: s.monthToDateKWh,
+            previousMonth: {
+              monthISO: 'previous',
+              totalKWh: 0,
+              totalCostEur: s.previousMonthCostEur,
+            },
+          });
+          const generated = buildSmartNotifications({
+            budgetLimitEur: s.budget.monthlyLimitEur,
+            billPrediction,
+            schedules: s.schedules,
+            challengeActive: s.challenge.status === 'active',
+          });
+          const existingKeys = new Set(s.notifications.map((item) => `${item.type}-${item.title}`));
+          const fresh = generated.filter((item) => !existingKeys.has(`${item.type}-${item.title}`));
+          return { notifications: [...fresh, ...s.notifications].slice(0, 25) };
+        }),
+
+      markNotificationRead: (id) =>
+        set((s) => ({
+          notifications: s.notifications.map((item) =>
+            item.id === id ? { ...item, read: true } : item
+          ),
+        })),
+
+      setMonthlyBudget: (monthlyLimitEur) =>
+        set({ budget: { monthlyLimitEur: Math.max(0, Number(monthlyLimitEur) || 0) } }),
+
       login: (email, name) => set({ user: { email, name } }),
       logout: () => set({ user: null }),
 
@@ -290,8 +469,13 @@ export const useAppStore = create<AppState>()(
           appliances: initialAppliances(),
           monthToDateKWh: 0,
           dailyHistory: [],
+          hourlyUsage: [],
+          previousMonthCostEur: 0,
+          budget: { monthlyLimitEur: 75 },
           rewards: initialRewards(),
           challenge: initialChallenge(),
+          schedules: [],
+          notifications: [],
           user: null,
           notificationsEnabled: true,
         })),
@@ -304,11 +488,66 @@ export const useAppStore = create<AppState>()(
         appliances: s.appliances,
         monthToDateKWh: s.monthToDateKWh,
         dailyHistory: s.dailyHistory,
+        hourlyUsage: s.hourlyUsage,
+        previousMonthCostEur: s.previousMonthCostEur,
+        budget: s.budget,
         rewards: s.rewards,
         challenge: s.challenge,
+        schedules: s.schedules,
+        notifications: s.notifications,
         notificationsEnabled: s.notificationsEnabled,
+      }),
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<AppState>),
+        budget: (persisted as Partial<AppState>)?.budget ?? current.budget,
+        schedules: (persisted as Partial<AppState>)?.schedules ?? current.schedules,
+        notifications: (persisted as Partial<AppState>)?.notifications ?? current.notifications,
+        dailyHistory: ((persisted as Partial<AppState>)?.dailyHistory ?? current.dailyHistory).map(
+          (point: any) => ({
+            dateISO: point.dateISO,
+            kWh: point.kWh,
+            costEur: point.costEur ?? 0,
+            dayKWh: point.dayKWh ?? point.kWh,
+            nightKWh: point.nightKWh ?? 0,
+            peakLoadW: point.peakLoadW ?? 0,
+            applianceBreakdown: point.applianceBreakdown ?? {},
+          })
+        ),
+        appliances: ((persisted as Partial<AppState>)?.appliances ?? current.appliances).map(
+          (appliance: Appliance) => ({
+            ...appliance,
+            dutyCycle: appliance.dutyCycle ?? 1,
+            normalWattage: appliance.normalWattage ?? appliance.wattage,
+            standbyWattage: appliance.standbyWattage ?? 0,
+            todayDayMinutes: appliance.todayDayMinutes ?? 0,
+            todayNightMinutes: appliance.todayNightMinutes ?? 0,
+          })
+        ),
+        hourlyUsage: ((persisted as Partial<AppState>)?.hourlyUsage ?? current.hourlyUsage).map(
+          (point: any) => ({
+            hour: point.hour,
+            kWh: point.kWh,
+            costEur: point.costEur ?? 0,
+            tariff: point.tariff ?? 'day',
+          })
+        ),
       }),
     }
   )
 );
 
+function upsertHourlyUsage(
+  hourlyUsage: HourlyUsagePoint[],
+  increment: HourlyUsagePoint
+): HourlyUsagePoint[] {
+  const existing = hourlyUsage.find((point) => point.hour === increment.hour);
+  const next = hourlyUsage.filter((point) => point.hour !== increment.hour);
+  next.push({
+    hour: increment.hour,
+    tariff: increment.tariff,
+    kWh: (existing?.kWh ?? 0) + increment.kWh,
+    costEur: (existing?.costEur ?? 0) + increment.costEur,
+  });
+  return next.sort((a, b) => a.hour - b.hour);
+}

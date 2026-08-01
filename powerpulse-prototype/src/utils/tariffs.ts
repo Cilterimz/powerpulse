@@ -7,8 +7,8 @@ export const TARIFFS = {
     firstBlockLimitKWh: 800,
     firstBlockEurPerKWh: 0.0905,
     secondBlockEurPerKWh: 0.1543,
-    startMinute: 8 * 60, // 08:00
-    endMinute: 22 * 60, // 22:00
+    startMinute: 8 * 60,
+    endMinute: 22 * 60,
   },
   night: {
     firstBlockLimitKWh: 800,
@@ -23,10 +23,6 @@ export function getTariffPeriod(now: Date = new Date()): TariffPeriod {
   return isDay ? 'day' : 'night';
 }
 
-/**
- * Kosovo tariff model (hardcoded).
- * We approximate blocks using this month's kWh.
- */
 export function estimateCostEur(params: {
   period: TariffPeriod;
   monthToDateKWh: number;
@@ -35,14 +31,40 @@ export function estimateCostEur(params: {
   const { period, monthToDateKWh, addKWh } = params;
   const t = period === 'day' ? TARIFFS.day : TARIFFS.night;
   const limit = t.firstBlockLimitKWh;
-
   const alreadyInBlock1 = Math.max(0, limit - monthToDateKWh);
   const kWhAtRate1 = Math.min(addKWh, alreadyInBlock1);
   const kWhAtRate2 = Math.max(0, addKWh - kWhAtRate1);
   return kWhAtRate1 * t.firstBlockEurPerKWh + kWhAtRate2 * t.secondBlockEurPerKWh;
 }
 
-export function bestTimeSuggestion(): string {
-  return 'Best time to run heavy appliances: night tariff (22:00–08:00).';
+export function estimateCostForUsage(params: {
+  dayKWh: number;
+  nightKWh: number;
+  monthToDateKWh: number;
+}) {
+  const dayKWh = Math.max(0, params.dayKWh);
+  const nightKWh = Math.max(0, params.nightKWh);
+  const totalKWh = dayKWh + nightKWh;
+  if (totalKWh <= 0) return 0;
+
+  const remainingFirstBlock = Math.max(0, TARIFFS.day.firstBlockLimitKWh - params.monthToDateKWh);
+  const firstBlockShare = Math.min(1, remainingFirstBlock / totalKWh);
+  const secondBlockShare = 1 - firstBlockShare;
+
+  return (
+    dayKWh *
+      (TARIFFS.day.firstBlockEurPerKWh * firstBlockShare +
+        TARIFFS.day.secondBlockEurPerKWh * secondBlockShare) +
+    nightKWh *
+      (TARIFFS.night.firstBlockEurPerKWh * firstBlockShare +
+        TARIFFS.night.secondBlockEurPerKWh * secondBlockShare)
+  );
 }
 
+export function tariffPeriodForMinuteBucket(now: Date = new Date()): 'todayDayMinutes' | 'todayNightMinutes' {
+  return getTariffPeriod(now) === 'day' ? 'todayDayMinutes' : 'todayNightMinutes';
+}
+
+export function bestTimeSuggestion(): string {
+  return 'Best time to run heavy appliances: night tariff (22:00-08:00).';
+}
