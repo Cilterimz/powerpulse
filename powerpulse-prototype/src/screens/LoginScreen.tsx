@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -8,31 +8,76 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Alert,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import { useAppStore } from '../store/useAppStore';
 import { Card } from '../components/Card';
+import * as authApi from '../services/auth';
 
 export function LoginScreen() {
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [isFromKosovo, setIsFromKosovo] = useState<boolean | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   
   const login = useAppStore((s) => s.login);
   const navigation = useNavigation();
 
-  const handleAuth = () => {
-    if (!email || !password || (isRegister && !name)) {
-      alert('Please fill in all fields');
+  useEffect(() => {
+    const handleConfirmationUrl = async (url: string) => {
+      const fragment = url.split('#')[1] || url.split('?')[1] || '';
+      const token = new URLSearchParams(fragment).get('access_token');
+      if (!token) return;
+      try {
+        login(await authApi.userFromAccessToken(token));
+        navigation.goBack();
+      } catch {
+        setError('Email confirmed, but the session could not be opened. Please log in.');
+      }
+    };
+
+    Linking.getInitialURL().then((url) => {
+      if (url) void handleConfirmationUrl(url);
+    });
+    const subscription = Linking.addEventListener('url', ({ url }) => handleConfirmationUrl(url));
+    return () => subscription.remove();
+  }, [login, navigation]);
+
+  const handleAuth = async () => {
+    setError('');
+    setSuccess('');
+    if (!email.trim() || !password || (isRegister && (!name.trim() || isFromKosovo === null))) {
+      setError(isRegister ? 'Complete your name, email, password, and Kosovo residency answer.' : 'Enter your email and password.');
       return;
     }
-    
-    // Simulate auth
-    login(email, name || email.split('@')[0]);
-    navigation.goBack();
+    setIsSubmitting(true);
+    try {
+      const result = isRegister
+        ? await authApi.register({ name: name.trim(), email: email.trim(), password, isFromKosovo: isFromKosovo as boolean })
+        : await authApi.login({ email: email.trim(), password });
+      if (result.requiresEmailConfirmation) {
+        setSuccess(`Account created. Check ${email.trim()} to confirm your email, then log in.`);
+        setPassword('');
+        return;
+      }
+      if (!result.user) throw new Error('Supabase did not return a user.');
+      login({ ...result.user, id: result.user.id });
+      navigation.goBack();
+    } catch (requestError) {
+      const message = requestError instanceof Error ? requestError.message : 'Authentication failed.';
+      setError(message);
+      Alert.alert(isRegister ? 'Registration failed' : 'Login failed', message);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -92,12 +137,38 @@ export function LoginScreen() {
             />
           </View>
 
+          {isRegister && (
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Are you from Kosovo?</Text>
+              <View style={styles.choiceRow}>
+                {[true, false].map((choice) => (
+                  <Pressable
+                    key={String(choice)}
+                    onPress={() => setIsFromKosovo(choice)}
+                    style={[styles.choice, isFromKosovo === choice && styles.choiceSelected]}
+                  >
+                    <Ionicons
+                      name={isFromKosovo === choice ? 'radio-button-on' : 'radio-button-off'}
+                      size={18}
+                      color={isFromKosovo === choice ? '#4DA3FF' : '#5A7099'}
+                    />
+                    <Text style={styles.choiceText}>{choice ? 'Yes' : 'No'}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {!!error && <Text style={styles.errorText}>{error}</Text>}
+          {!!success && <Text style={styles.successText}>{success}</Text>}
+
           <Pressable
             onPress={handleAuth}
-            style={({ pressed }) => [styles.primaryBtn, pressed && { opacity: 0.8 }]}
+            disabled={isSubmitting}
+            style={({ pressed }) => [styles.primaryBtn, isSubmitting && styles.primaryBtnDisabled, pressed && { opacity: 0.8 }]}
           >
             <Text style={styles.primaryBtnText}>
-              {isRegister ? 'Register' : 'Login'}
+              {isSubmitting ? 'Please wait...' : isRegister ? 'Register' : 'Login'}
             </Text>
           </Pressable>
 
@@ -182,6 +253,38 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  choiceRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  choice: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#22304A',
+    borderRadius: 12,
+  },
+  choiceSelected: {
+    borderColor: '#4DA3FF',
+    backgroundColor: 'rgba(77,163,255,0.1)',
+  },
+  choiceText: {
+    color: '#EAF0FF',
+    fontWeight: '700',
+  },
+  errorText: {
+    color: '#FF7A90',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  successText: {
+    color: '#16BD66',
+    fontSize: 13,
+    lineHeight: 18,
+  },
   primaryBtn: {
     backgroundColor: '#4DA3FF',
     borderRadius: 14,
@@ -193,6 +296,9 @@ const styles = StyleSheet.create({
     color: '#0B1220',
     fontSize: 18,
     fontWeight: '900',
+  },
+  primaryBtnDisabled: {
+    opacity: 0.55,
   },
   switchBtn: {
     alignItems: 'center',

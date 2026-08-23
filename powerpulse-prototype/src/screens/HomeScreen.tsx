@@ -93,7 +93,7 @@ export function HomeScreen() {
         <Card style={styles.statCard}>
           <Text style={styles.statLabel}>Tariff</Text>
           <Text style={styles.statValue}>{tariff === 'day' ? 'DAY' : 'NIGHT'}</Text>
-          <Text style={styles.statUnit}>{tariff === 'day' ? '08-22h' : '22-08h'}</Text>
+          <Text style={styles.statUnit}>{tariff === 'day' ? '07/08-22/23h' : '22/23-07/08h'}</Text>
         </Card>
       </View>
 
@@ -103,7 +103,7 @@ export function HomeScreen() {
         <View style={styles.billHeader}>
           <View style={{ flex: 1 }}>
             <Text style={styles.sectionTitle}>Monthly bill prediction</Text>
-            <Text style={styles.billSub}>Projected from current usage pace</Text>
+            <Text style={styles.billSub}>Energy cost estimate; excludes VAT and fixed charges</Text>
           </View>
           <Text style={styles.billValue}>{formatEur(bill.projectedCostEur)}</Text>
         </View>

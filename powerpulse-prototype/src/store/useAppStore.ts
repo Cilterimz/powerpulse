@@ -13,9 +13,10 @@ import type {
   HealthAlert,
   HourlyUsagePoint,
   NotificationItem,
+  UsageSession,
 } from '../models/analytics';
-import { totalLoadW, todayEnergyKWh, applianceEnergyKWh, householdEnergyByTariff, energyKWhFromWattsMinutes } from '../utils/energy';
-import { estimateCostForUsage, getTariffPeriod, tariffPeriodForMinuteBucket } from '../utils/tariffs';
+import { totalLoadW, todayEnergyKWh, applianceEnergyKWh, householdEnergyByTariff, energyKWhFromWattsMinutes, effectiveRunningWatts } from '../utils/energy';
+import { estimateCostForSegments, estimateCostForUsage, getTariffPeriod, splitUsageByTariff, tariffPeriodForMinuteBucket } from '../utils/tariffs';
 import { toISODate } from '../utils/time';
 import {
   buildTodaySnapshot,
@@ -30,8 +31,10 @@ import { buildSchedule } from '../services/scheduling';
 import { buildSmartNotifications } from '../services/notifications';
 
 type User = {
+  id: string;
   name: string;
   email: string;
+  isFromKosovo: boolean;
 };
 
 type HouseholdProfile = {
@@ -47,6 +50,7 @@ type AppState = {
   monthToDateKWh: number;
   dailyHistory: DailyUsagePoint[]; // last N days
   hourlyUsage: HourlyUsagePoint[];
+  usageSessions: UsageSession[];
   previousMonthCostEur: number;
   budget: BudgetGoal;
 
@@ -89,7 +93,7 @@ type AppState = {
   refreshNotifications: () => void;
   markNotificationRead: (id: string) => void;
   setMonthlyBudget: (monthlyLimitEur: number) => void;
-  login: (email: string, name: string) => void;
+  login: (user: User) => void;
   logout: () => void;
   resetAll: () => void;
 };
@@ -119,7 +123,9 @@ function initialAppliances(): Appliance[] {
     category: p.category,
     averageDailyMinutes: p.averageDailyMinutes,
     standbyWattage: p.standbyWattage,
-    isOn: p.name === 'Refrigerator', // realistic default
+    isOn: p.name === 'Refrigerator',
+    usageStartedAt: p.name === 'Refrigerator' ? now : undefined,
+    usageLastTrackedAt: p.name === 'Refrigerator' ? now : undefined,
     todayMinutes: 0,
     todayDayMinutes: 0,
     todayNightMinutes: 0,
@@ -163,6 +169,7 @@ export const useAppStore = create<AppState>()(
       monthToDateKWh: 0,
       dailyHistory: [],
       hourlyUsage: [],
+      usageSessions: [],
       previousMonthCostEur: 0,
       budget: { monthlyLimitEur: 75 },
       rewards: initialRewards(),
@@ -212,9 +219,37 @@ export const useAppStore = create<AppState>()(
 
       toggleAppliance: (id) =>
         set((s) => {
-          const appliances = s.appliances.map((a) =>
-            a.id === id ? { ...a, isOn: !a.isOn } : a
-          );
+          const now = Date.now();
+          let usageSessions = s.usageSessions;
+          const appliances = s.appliances.map((a) => {
+            if (a.id !== id) return a;
+            if (a.isOn && a.usageStartedAt) {
+              const segments = splitUsageByTariff(a.usageStartedAt, now, effectiveRunningWatts(a));
+              const untrackedSegments = splitUsageByTariff(a.usageLastTrackedAt ?? a.usageStartedAt, now, effectiveRunningWatts(a));
+              const untrackedMinutes = (now - (a.usageLastTrackedAt ?? a.usageStartedAt)) / (60 * 1000);
+              usageSessions = [{
+                id: `${a.id}-${a.usageStartedAt}`,
+                applianceId: a.id,
+                applianceName: a.name,
+                powerW: effectiveRunningWatts(a),
+                startAt: a.usageStartedAt,
+                endAt: now,
+                segments,
+                totalKWh: segments.reduce((sum, segment) => sum + segment.kWh, 0),
+                costEur: estimateCostForSegments(segments, s.monthToDateKWh),
+              }, ...usageSessions].slice(0, 500);
+              return {
+                ...a,
+                isOn: false,
+                usageStartedAt: undefined,
+                usageLastTrackedAt: undefined,
+                todayMinutes: a.todayMinutes + Math.max(0, untrackedMinutes),
+                todayDayMinutes: (a.todayDayMinutes ?? 0) + untrackedSegments.filter((segment) => segment.period === 'day').reduce((sum, segment) => sum + (segment.endAt - segment.startAt) / 60000, 0),
+                todayNightMinutes: (a.todayNightMinutes ?? 0) + untrackedSegments.filter((segment) => segment.period === 'night').reduce((sum, segment) => sum + (segment.endAt - segment.startAt) / 60000, 0),
+              };
+            }
+            return { ...a, isOn: true, usageStartedAt: now, usageLastTrackedAt: now };
+          });
           const snapshot = buildTodaySnapshot({
             appliances,
             monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory).kWh,
@@ -223,6 +258,7 @@ export const useAppStore = create<AppState>()(
           return {
             appliances,
             dailyHistory: upsertTodayHistory(s.dailyHistory, snapshot),
+            usageSessions,
           };
         }),
 
@@ -247,6 +283,7 @@ export const useAppStore = create<AppState>()(
               ? {
                   ...a,
                   todayMinutes: a.todayMinutes + 1,
+                  usageLastTrackedAt: now.getTime(),
                   [bucket]: (a[bucket] ?? 0) + 1,
                 }
               : a
@@ -268,6 +305,7 @@ export const useAppStore = create<AppState>()(
             appliances,
             dailyHistory,
             hourlyUsage,
+            usageSessions: s.usageSessions,
             monthToDateKWh: monthly.kWh,
           };
         }),
@@ -460,7 +498,7 @@ export const useAppStore = create<AppState>()(
       setMonthlyBudget: (monthlyLimitEur) =>
         set({ budget: { monthlyLimitEur: Math.max(0, Number(monthlyLimitEur) || 0) } }),
 
-      login: (email, name) => set({ user: { email, name } }),
+      login: (user) => set({ user }),
       logout: () => set({ user: null }),
 
       resetAll: () =>
@@ -470,6 +508,7 @@ export const useAppStore = create<AppState>()(
           monthToDateKWh: 0,
           dailyHistory: [],
           hourlyUsage: [],
+          usageSessions: [],
           previousMonthCostEur: 0,
           budget: { monthlyLimitEur: 75 },
           rewards: initialRewards(),
@@ -489,6 +528,7 @@ export const useAppStore = create<AppState>()(
         monthToDateKWh: s.monthToDateKWh,
         dailyHistory: s.dailyHistory,
         hourlyUsage: s.hourlyUsage,
+        usageSessions: s.usageSessions,
         previousMonthCostEur: s.previousMonthCostEur,
         budget: s.budget,
         rewards: s.rewards,
@@ -502,6 +542,7 @@ export const useAppStore = create<AppState>()(
         ...(persisted as Partial<AppState>),
         budget: (persisted as Partial<AppState>)?.budget ?? current.budget,
         schedules: (persisted as Partial<AppState>)?.schedules ?? current.schedules,
+        usageSessions: (persisted as Partial<AppState>)?.usageSessions ?? current.usageSessions,
         notifications: (persisted as Partial<AppState>)?.notifications ?? current.notifications,
         dailyHistory: ((persisted as Partial<AppState>)?.dailyHistory ?? current.dailyHistory).map(
           (point: any) => ({
@@ -522,6 +563,7 @@ export const useAppStore = create<AppState>()(
             standbyWattage: appliance.standbyWattage ?? 0,
             todayDayMinutes: appliance.todayDayMinutes ?? 0,
             todayNightMinutes: appliance.todayNightMinutes ?? 0,
+            usageLastTrackedAt: appliance.usageLastTrackedAt,
           })
         ),
         hourlyUsage: ((persisted as Partial<AppState>)?.hourlyUsage ?? current.hourlyUsage).map(

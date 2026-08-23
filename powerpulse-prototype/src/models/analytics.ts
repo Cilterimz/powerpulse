@@ -1,5 +1,22 @@
 import type { TariffPeriod } from '../utils/tariffs';
 
+export type UsageSession = {
+  id: string;
+  applianceId: string;
+  applianceName: string;
+  powerW: number;
+  startAt: number;
+  endAt: number;
+  segments: Array<{
+    startAt: number;
+    endAt: number;
+    period: TariffPeriod;
+    kWh: number;
+  }>;
+  totalKWh: number;
+  costEur: number;
+};
+
 export type HourlyUsagePoint = {
   hour: number;
   kWh: number;
@@ -61,6 +78,9 @@ export type ApplianceSchedule = {
   durationMinutes: number;
   createdAt: number;
   status: 'scheduled' | 'completed' | 'cancelled';
+  estimatedCostEur?: number;
+  lowTariffCostEur?: number;
+  potentialSavingEur?: number;
 };
 
 export type HealthAlert = {
@@ -89,6 +109,7 @@ export type CarbonEstimate = {
 export type BillPrediction = {
   projectedKWh: number;
   projectedCostEur: number;
+  estimatedTotalBillEur: number;
   currentMonthCostEur: number;
   previousMonthCostEur: number;
   previousMonthDeltaPercent: number;

@@ -50,11 +50,11 @@ export class RuleBasedInsightProvider implements EnergyInsightProvider {
     if (washingMachine) {
       const monthlyUse = effectiveRunningWatts(washingMachine) * 12 / 1000;
       const approximateSavings =
-        monthlyUse * (TARIFFS.day.firstBlockEurPerKWh - TARIFFS.night.firstBlockEurPerKWh);
+        monthlyUse * (TARIFFS.highFirstBlockEurPerKWh - TARIFFS.lowFirstBlockEurPerKWh);
       insights.push({
         id: 'night-washing',
         title: 'Shift laundry to night tariff',
-        body: `Running the washing machine after 22:00 could save about EUR ${approximateSavings.toFixed(2)} per month.`,
+        body: `Running the washing machine during the applicable night tariff could save about EUR ${approximateSavings.toFixed(2)} per month.`,
         severity: 'success',
         actionLabel: 'Schedule',
       });

@@ -141,12 +141,12 @@ export function SettingsScreen() {
         <Card style={{ gap: 14 }}>
           <Text style={styles.sectionTitle}>Kosovo tariffs</Text>
           <View style={styles.tariffRow}>
-            <Text style={styles.note}>Day <Text style={styles.time}>(08:00-22:00)</Text></Text>
-            <Text style={styles.strong}>EUR {TARIFFS.day.firstBlockEurPerKWh} / kWh</Text>
+            <Text style={styles.note}>Day <Text style={styles.time}>(summer 08:00-23:00, winter 07:00-22:00)</Text></Text>
+            <Text style={styles.strong}>EUR {TARIFFS.highFirstBlockEurPerKWh} / kWh</Text>
           </View>
           <View style={styles.tariffRow}>
-            <Text style={styles.note}>Night <Text style={styles.time}>(22:00-08:00)</Text></Text>
-            <Text style={styles.strong}>EUR {TARIFFS.night.firstBlockEurPerKWh} / kWh</Text>
+            <Text style={styles.note}>Night <Text style={styles.time}>(summer 23:00-08:00, winter 22:00-07:00)</Text></Text>
+            <Text style={styles.strong}>EUR {TARIFFS.lowFirstBlockEurPerKWh} / kWh</Text>
           </View>
           <Text style={styles.smallNote}>Tariffs include progressive block pricing for 0-800+ kWh.</Text>
         </Card>

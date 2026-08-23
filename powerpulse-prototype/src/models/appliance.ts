@@ -10,6 +10,8 @@ export type Appliance = {
   todayMinutes: number;
   todayDayMinutes?: number;
   todayNightMinutes?: number;
+  usageStartedAt?: number;
+  usageLastTrackedAt?: number;
   createdAt: number;
   scheduledStartAt?: number;
   averageDailyMinutes?: number;

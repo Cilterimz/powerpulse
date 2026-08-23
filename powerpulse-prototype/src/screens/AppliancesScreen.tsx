@@ -92,6 +92,12 @@ export function AppliancesScreen() {
 
   const renderRow = ({ item }: { item: Appliance }) => (
     <Card style={styles.itemCard}>
+      {(() => {
+        const schedule = schedules.find((candidate) => candidate.applianceId === item.id && candidate.status === 'scheduled');
+        return schedule?.potentialSavingEur ? (
+          <Text style={styles.scheduleText}>Potential night-tariff saving: EUR {schedule.potentialSavingEur.toFixed(2)}</Text>
+        ) : null;
+      })()}
       <View style={styles.row}>
         <View style={{ flex: 1, marginRight: 8 }}>
           <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>

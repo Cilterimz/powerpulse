@@ -205,6 +205,7 @@ export function predictMonthlyBill(params: {
   return {
     projectedKWh,
     projectedCostEur,
+    estimatedTotalBillEur: projectedCostEur,
     currentMonthCostEur: currentMonthCost,
     previousMonthCostEur,
     previousMonthDeltaPercent,
