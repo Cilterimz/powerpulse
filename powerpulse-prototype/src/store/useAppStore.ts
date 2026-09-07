@@ -29,6 +29,7 @@ import {
 import { defaultInsightProvider } from '../services/insights';
 import { buildSchedule } from '../services/scheduling';
 import { buildSmartNotifications } from '../services/notifications';
+import { syncAppliances, syncUsageSession } from '../services/cloudData';
 
 type User = {
   id: string;
@@ -62,6 +63,7 @@ type AppState = {
 
   // Auth
   user: User | null;
+  authToken?: string;
 
   // UI / settings
   notificationsEnabled: boolean;
@@ -93,7 +95,7 @@ type AppState = {
   refreshNotifications: () => void;
   markNotificationRead: (id: string) => void;
   setMonthlyBudget: (monthlyLimitEur: number) => void;
-  login: (user: User) => void;
+  login: (user: User, token?: string) => void;
   logout: () => void;
   resetAll: () => void;
 };
@@ -177,6 +179,7 @@ export const useAppStore = create<AppState>()(
       schedules: [],
       notifications: [],
       user: null,
+      authToken: undefined,
       notificationsEnabled: true,
 
       getTotalLoadW: () => totalLoadW(get().appliances),
@@ -255,6 +258,13 @@ export const useAppStore = create<AppState>()(
             monthToDateKWh: aggregateMonthBeforeDate(s.dailyHistory).kWh,
             existing: s.dailyHistory.find((point) => point.dateISO === toISODate(new Date())),
           });
+          const completedSession = usageSessions[0];
+          if (s.user && s.authToken && completedSession) {
+            void syncUsageSession(s.user.id, s.authToken, completedSession).catch(() => undefined);
+          }
+          if (s.user && s.authToken) {
+            void syncAppliances(s.user.id, s.authToken, appliances).catch(() => undefined);
+          }
           return {
             appliances,
             dailyHistory: upsertTodayHistory(s.dailyHistory, snapshot),
@@ -498,8 +508,31 @@ export const useAppStore = create<AppState>()(
       setMonthlyBudget: (monthlyLimitEur) =>
         set({ budget: { monthlyLimitEur: Math.max(0, Number(monthlyLimitEur) || 0) } }),
 
-      login: (user) => set({ user }),
-      logout: () => set({ user: null }),
+      login: (user, token) => {
+        set({ user, authToken: token });
+        if (token) void syncAppliances(user.id, token, get().appliances).catch(() => undefined);
+      },
+      logout: () =>
+        set(() => {
+          void AsyncStorage.removeItem(STORAGE_KEY);
+          return {
+            household: { name: 'My Home', members: 3 },
+            appliances: [],
+            monthToDateKWh: 0,
+            dailyHistory: [],
+            hourlyUsage: [],
+            usageSessions: [],
+            previousMonthCostEur: 0,
+            budget: { monthlyLimitEur: 75 },
+            rewards: initialRewards(),
+            challenge: initialChallenge(),
+            schedules: [],
+            notifications: [],
+            user: null,
+            authToken: undefined,
+            notificationsEnabled: true,
+          };
+        }),
 
       resetAll: () =>
         set(() => ({
@@ -516,6 +549,7 @@ export const useAppStore = create<AppState>()(
           schedules: [],
           notifications: [],
           user: null,
+          authToken: undefined,
           notificationsEnabled: true,
         })),
     }),
@@ -536,6 +570,7 @@ export const useAppStore = create<AppState>()(
         schedules: s.schedules,
         notifications: s.notifications,
         notificationsEnabled: s.notificationsEnabled,
+        authToken: s.authToken,
       }),
       merge: (persisted, current) => ({
         ...current,

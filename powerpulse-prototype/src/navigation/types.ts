@@ -12,4 +12,3 @@ export type TabsParamList = {
   Insights: undefined;
   Settings: undefined;
 };
-

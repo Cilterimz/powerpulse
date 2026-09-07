@@ -96,14 +96,14 @@ export function RewardsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  scrollContent: { padding: 20, gap: 14, paddingBottom: 40 },
+  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
   top: { gap: 14 },
-  row: { flexDirection: 'row', gap: 10 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   metricLabel: { color: '#5A7099', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
-  metricValue: { color: '#EAF0FF', fontSize: 24, fontWeight: '900', marginTop: 4 },
+  metricValue: { color: '#EAF0FF', fontSize: 22, fontWeight: '900', marginTop: 4 },
   primaryBtn: {
     alignSelf: 'stretch',
     flexDirection: 'row',
@@ -121,7 +121,6 @@ const styles = StyleSheet.create({
   sectionTitle: { color: '#EAF0FF', fontWeight: '900', fontSize: 16 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   badgeText: { color: '#EAF0FF', fontWeight: '800', flex: 1, fontSize: 15 },
-  badgeStatus: { fontWeight: '900', fontSize: 12 },
+  badgeStatus: { fontWeight: '900', fontSize: 12, flexShrink: 0 },
   divider: { height: 1, backgroundColor: '#22304A', marginVertical: 4 },
 });
-

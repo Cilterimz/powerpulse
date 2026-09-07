@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,11 @@ import {
   Platform,
   ScrollView,
   Alert,
-  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/types';
 
 import { useAppStore } from '../store/useAppStore';
 import { Card } from '../components/Card';
@@ -26,34 +27,12 @@ export function LoginScreen() {
   const [isFromKosovo, setIsFromKosovo] = useState<boolean | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   
   const login = useAppStore((s) => s.login);
-  const navigation = useNavigation();
-
-  useEffect(() => {
-    const handleConfirmationUrl = async (url: string) => {
-      const fragment = url.split('#')[1] || url.split('?')[1] || '';
-      const token = new URLSearchParams(fragment).get('access_token');
-      if (!token) return;
-      try {
-        login(await authApi.userFromAccessToken(token));
-        navigation.goBack();
-      } catch {
-        setError('Email confirmed, but the session could not be opened. Please log in.');
-      }
-    };
-
-    Linking.getInitialURL().then((url) => {
-      if (url) void handleConfirmationUrl(url);
-    });
-    const subscription = Linking.addEventListener('url', ({ url }) => handleConfirmationUrl(url));
-    return () => subscription.remove();
-  }, [login, navigation]);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const handleAuth = async () => {
     setError('');
-    setSuccess('');
     if (!email.trim() || !password || (isRegister && (!name.trim() || isFromKosovo === null))) {
       setError(isRegister ? 'Complete your name, email, password, and Kosovo residency answer.' : 'Enter your email and password.');
       return;
@@ -63,22 +42,18 @@ export function LoginScreen() {
       const result = isRegister
         ? await authApi.register({ name: name.trim(), email: email.trim(), password, isFromKosovo: isFromKosovo as boolean })
         : await authApi.login({ email: email.trim(), password });
-      if (result.requiresEmailConfirmation) {
-        setSuccess(`Account created. Check ${email.trim()} to confirm your email, then log in.`);
-        setPassword('');
-        return;
-      }
       if (!result.user) throw new Error('Supabase did not return a user.');
-      login({ ...result.user, id: result.user.id });
+      login({ ...result.user, id: result.user.id }, result.token);
       navigation.goBack();
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : 'Authentication failed.';
       setError(message);
-      Alert.alert(isRegister ? 'Registration failed' : 'Login failed', message);
+      Alert.alert(isRegister ? 'Email setup required' : 'Login failed', message);
     } finally {
       setIsSubmitting(false);
     }
   };
+
 
   return (
     <KeyboardAvoidingView
@@ -131,7 +106,7 @@ export function LoginScreen() {
               style={styles.input}
               value={password}
               onChangeText={setPassword}
-              placeholder="••••••••"
+              placeholder="Password"
               placeholderTextColor="#5A7099"
               secureTextEntry
             />
@@ -160,7 +135,6 @@ export function LoginScreen() {
           )}
 
           {!!error && <Text style={styles.errorText}>{error}</Text>}
-          {!!success && <Text style={styles.successText}>{success}</Text>}
 
           <Pressable
             onPress={handleAuth}
@@ -200,11 +174,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#0B1220',
   },
   scrollContent: {
-    padding: 24,
-    paddingTop: Platform.OS === 'ios' ? 60 : 40,
+    padding: 16,
+    paddingTop: Platform.OS === 'ios' ? 56 : 32,
   },
   header: {
-    marginBottom: 32,
+    marginBottom: 24,
   },
   backBtn: {
     marginBottom: 20,
@@ -217,20 +191,19 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#EAF0FF',
-    fontSize: 32,
+    fontSize: 28,
     fontWeight: '900',
-    letterSpacing: -1,
   },
   subtitle: {
     color: '#5A7099',
-    fontSize: 16,
+    fontSize: 15,
     marginTop: 8,
     fontWeight: '600',
     lineHeight: 22,
   },
   formCard: {
-    padding: 24,
-    gap: 20,
+    padding: 16,
+    gap: 16,
   },
   inputGroup: {
     gap: 8,
@@ -240,7 +213,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 1,
   },
   input: {
     backgroundColor: '#0B1220',
@@ -255,14 +227,14 @@ const styles = StyleSheet.create({
   },
   choiceRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   choice: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    padding: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: '#22304A',
     borderRadius: 12,
@@ -294,7 +266,7 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: '#0B1220',
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '900',
   },
   primaryBtnDisabled: {

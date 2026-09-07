@@ -90,6 +90,27 @@ export function AppliancesScreen() {
     });
   };
 
+  if (!user) {
+    return (
+      <View style={styles.lockedScreen}>
+        <View style={styles.lockedIcon}>
+          <Ionicons name="lock-closed" size={30} color="#FFD166" />
+        </View>
+        <Text style={styles.lockedTitle}>Appliances are private</Text>
+        <Text style={styles.lockedText}>
+          Log in or create an account to manage appliances, track usage, and schedule cheaper-tariff runs.
+        </Text>
+        <Pressable
+          onPress={() => navigation.navigate('Login')}
+          style={({ pressed }) => [styles.lockedButton, pressed && { opacity: 0.8 }]}
+        >
+          <Ionicons name="person-circle-outline" size={20} color="#0B1220" />
+          <Text style={styles.lockedButtonText}>Log in or register</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   const renderRow = ({ item }: { item: Appliance }) => (
     <Card style={styles.itemCard}>
       {(() => {
@@ -99,13 +120,13 @@ export function AppliancesScreen() {
         ) : null;
       })()}
       <View style={styles.row}>
-        <View style={{ flex: 1, marginRight: 8 }}>
+        <View style={styles.itemText}>
           <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
-          <Text style={styles.itemSub}>
+          <Text style={styles.itemSub} numberOfLines={2}>
             <Text style={{ color: wattsColor(item.wattage), fontWeight: '900' }}>{item.wattage}W</Text>
             {` rated - ${effectiveRunningWatts(item).toFixed(0)}W avg - Today ${Math.round(item.todayMinutes)} min`}
           </Text>
-          <Text style={styles.scheduleText}>{formatSchedule(item.scheduledStartAt)}</Text>
+          <Text style={styles.scheduleText} numberOfLines={1}>{formatSchedule(item.scheduledStartAt)}</Text>
         </View>
         <Switch
           value={Boolean(item.isOn)}
@@ -174,7 +195,7 @@ export function AppliancesScreen() {
       <Card style={[styles.addCard, !user && { opacity: 0.6 }]}>
         <Text style={styles.cardTitle}>Add appliance</Text>
         <View style={styles.addRow}>
-          <View style={{ flex: 1 }}>
+          <View style={styles.nameInputWrap}>
             <Text style={styles.smallLabel}>Name</Text>
             <TextInput
               value={name}
@@ -185,7 +206,7 @@ export function AppliancesScreen() {
               editable={!!user}
             />
           </View>
-          <View style={{ width: 100 }}>
+          <View style={styles.wattsInputWrap}>
             <Text style={styles.smallLabel}>Watts</Text>
             <TextInput
               value={watts}
@@ -228,17 +249,23 @@ export function AppliancesScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  headerContent: { padding: 20, gap: 14 },
-  listContent: { paddingHorizontal: 20, paddingBottom: 40, gap: 10 },
+  lockedScreen: { flex: 1, backgroundColor: '#0B1220', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  lockedIcon: { width: 76, height: 76, borderRadius: 38, backgroundColor: 'rgba(255,209,102,0.1)', alignItems: 'center', justifyContent: 'center', marginBottom: 22 },
+  lockedTitle: { color: '#EAF0FF', fontSize: 24, fontWeight: '900', textAlign: 'center' },
+  lockedText: { color: '#8EA3C8', fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 10, maxWidth: 360 },
+  lockedButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFD166', borderRadius: 12, paddingVertical: 14, paddingHorizontal: 20, marginTop: 24 },
+  lockedButtonText: { color: '#0B1220', fontSize: 15, fontWeight: '900' },
+  headerContent: { padding: 16, gap: 12 },
+  listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900' },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
   loginBanner: {
     backgroundColor: 'rgba(255, 209, 102, 0.05)',
     borderColor: 'rgba(255, 209, 102, 0.2)',
     flexDirection: 'row',
     gap: 16,
-    padding: 20,
+    padding: 14,
   },
   bannerIcon: {
     width: 40,
@@ -254,22 +281,25 @@ const styles = StyleSheet.create({
   bannerBtnText: { color: '#0B1220', fontWeight: '900', fontSize: 14 },
   addCard: { gap: 12 },
   cardTitle: { color: '#EAF0FF', fontWeight: '900', fontSize: 16 },
-  addRow: { flexDirection: 'row', gap: 10 },
+  addRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  nameInputWrap: { flexGrow: 1, flexBasis: 170, minWidth: 0 },
+  wattsInputWrap: { flexGrow: 1, flexBasis: 90, minWidth: 86 },
   smallLabel: { color: '#5A7099', fontSize: 11, marginBottom: 6, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5 },
   input: { backgroundColor: '#0B1220', borderColor: '#22304A', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, color: '#EAF0FF', fontWeight: '700' },
   primaryBtn: { alignSelf: 'stretch', flexDirection: 'row', gap: 8, justifyContent: 'center', alignItems: 'center', backgroundColor: '#4DA3FF', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 14 },
   primaryText: { color: '#0B1220', fontWeight: '900', fontSize: 16 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  sectionHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginTop: 8 },
   sectionTitle: { color: '#EAF0FF', fontSize: 16, fontWeight: '900' },
   sectionMeta: { color: '#5A7099', fontWeight: '700', fontSize: 13 },
   itemCard: { padding: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  itemText: { flex: 1, minWidth: 0 },
   itemName: { color: '#EAF0FF', fontWeight: '900', fontSize: 16 },
   itemSub: { color: '#5A7099', marginTop: 4, fontWeight: '600', fontSize: 13 },
   scheduleText: { color: '#7F92B8', marginTop: 3, fontWeight: '700', fontSize: 12 },
   divider: { height: 1, backgroundColor: '#22304A', marginVertical: 12 },
-  controls: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
-  wattageControl: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
+  controls: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  wattageControl: { flexDirection: 'row', alignItems: 'center', gap: 10, flexGrow: 1, minWidth: 132 },
   smallInput: { width: 70, backgroundColor: '#0B1220', borderColor: '#22304A', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, color: '#EAF0FF', fontWeight: '800', textAlign: 'center', fontSize: 14 },
   removeBtn: { padding: 10, borderRadius: 10, backgroundColor: 'rgba(255,77,109,0.1)', borderColor: 'rgba(255,77,109,0.2)', borderWidth: 1 },
   scheduleBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(77,163,255,0.1)', borderColor: 'rgba(77,163,255,0.25)', borderWidth: 1 },

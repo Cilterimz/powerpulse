@@ -21,7 +21,11 @@ export function MainTabs() {
         tabBarStyle: {
           backgroundColor: '#0F1A30',
           borderTopColor: '#22304A',
+          height: 62,
+          paddingTop: 6,
+          paddingBottom: 8,
         },
+        tabBarShowLabel: false,
         tabBarActiveTintColor: '#4DA3FF',
         tabBarInactiveTintColor: '#7F92B8',
         tabBarIcon: ({ color, size }) => {
@@ -47,4 +51,3 @@ export function MainTabs() {
     </Tab.Navigator>
   );
 }
-

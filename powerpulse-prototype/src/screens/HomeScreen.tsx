@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, FlatList } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { useAppStore } from '../store/useAppStore';
@@ -58,7 +58,10 @@ export function HomeScreen() {
   const ListHeader = (
     <View style={styles.headerContent}>
       <View style={styles.header}>
-        <Text style={styles.title}>PowerPulse</Text>
+        <View style={styles.brandRow}>
+          <Image source={require('../../assets/brand/powerpulse-logo.png')} style={styles.brandMark} accessibilityLabel="PowerPulse logo" />
+          <Text style={styles.title}>PowerPulse</Text>
+        </View>
         <Text style={styles.subtitle}>Live household energy intelligence</Text>
       </View>
 
@@ -79,7 +82,7 @@ export function HomeScreen() {
         </View>
       </Card>
 
-      <View style={styles.statsRow}>
+      <View style={styles.statsGrid}>
         <Card style={styles.statCard}>
           <Text style={styles.statLabel}>Today</Text>
           <Text style={styles.statValue}>{todayKWh.toFixed(2)}</Text>
@@ -116,7 +119,7 @@ export function HomeScreen() {
         </View>
       </Card>
 
-      <View style={styles.statsRow}>
+      <View style={styles.statsGrid}>
         <Card style={styles.statCard}>
           <Text style={styles.statLabel}>CO2 today</Text>
           <Text style={styles.statValue}>{carbon.todayKg.toFixed(1)}kg</Text>
@@ -155,8 +158,8 @@ export function HomeScreen() {
       renderItem={({ item }) => (
         <Card style={styles.itemCard}>
           <View style={styles.itemRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.itemName}>{item.name}</Text>
+            <View style={styles.itemText}>
+              <Text style={styles.itemName} numberOfLines={1}>{item.name}</Text>
               <Text style={styles.itemSub}>{item.wattage} W</Text>
             </View>
             <View style={styles.tag}>
@@ -173,15 +176,17 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  headerContent: { padding: 20, gap: 14 },
-  listContent: { paddingHorizontal: 20, paddingBottom: 32, gap: 8 },
+  headerContent: { padding: 16, gap: 12 },
+  listContent: { paddingHorizontal: 16, paddingBottom: 28, gap: 8 },
   itemCard: {},
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900' },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  brandMark: { width: 30, height: 30, borderRadius: 15 },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
   heroCard: { alignItems: 'center', paddingVertical: 28, gap: 10 },
   heroLabel: { color: '#5A7099', fontSize: 13, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
-  heroValue: { color: '#16BD66', fontSize: 52, fontWeight: '900', lineHeight: 58 },
+  heroValue: { color: '#16BD66', fontSize: 46, fontWeight: '900', lineHeight: 52 },
   heroValueHigh: { color: '#FF4D6D' },
   heroUnit: { fontSize: 24, fontWeight: '600' },
   statusBadge: {
@@ -198,22 +203,23 @@ const styles = StyleSheet.create({
   badgeText: { fontSize: 12, fontWeight: '700' },
   badgeTextLow: { color: '#16BD66' },
   badgeTextHigh: { color: '#FF4D6D' },
-  statsRow: { flexDirection: 'row', gap: 10 },
-  statCard: { flex: 1, alignItems: 'center', paddingVertical: 16, gap: 2 },
-  statLabel: { color: '#5A7099', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
-  statValue: { color: '#EAF0FF', fontSize: 18, fontWeight: '900' },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statCard: { flexGrow: 1, flexBasis: '30%', minWidth: 96, alignItems: 'center', paddingVertical: 14, gap: 2 },
+  statLabel: { color: '#5A7099', fontSize: 10, fontWeight: '700', textTransform: 'uppercase' },
+  statValue: { color: '#EAF0FF', fontSize: 16, fontWeight: '900', textAlign: 'center' },
   statUnit: { color: '#5A7099', fontSize: 11, fontWeight: '600' },
   suggestion: { color: '#5A7099', fontSize: 13, fontWeight: '600', textAlign: 'center' },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   sectionTitle: { color: '#EAF0FF', fontSize: 15, fontWeight: '900' },
   sectionMeta: { color: '#5A7099', fontSize: 13, fontWeight: '700' },
   billCard: { gap: 12 },
-  billHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 },
+  billHeader: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 },
   billSub: { color: '#7F92B8', fontWeight: '600', marginTop: 3, fontSize: 12 },
   billValue: { color: '#EAF0FF', fontSize: 20, fontWeight: '900' },
-  billMetaRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  billMetaRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   billMeta: { color: '#7F92B8', fontWeight: '700', fontSize: 12 },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  itemText: { flex: 1, minWidth: 0 },
   itemName: { color: '#EAF0FF', fontWeight: '700', fontSize: 14 },
   itemSub: { color: '#5A7099', fontSize: 13, marginTop: 2 },
   tag: {

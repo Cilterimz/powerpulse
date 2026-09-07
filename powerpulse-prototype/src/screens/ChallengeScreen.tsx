@@ -144,7 +144,7 @@ export function ChallengeScreen() {
 
           {challenge.status === 'active' ? (
             <Text style={styles.hint}>
-              Tip: switch heavy appliances OFF now. If you hit the target, tap “Claim reward”.
+              Tip: switch heavy appliances OFF now. If you hit the target, tap "Claim reward".
             </Text>
           ) : null}
         </Card>
@@ -177,7 +177,7 @@ export function ChallengeScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.mLabel}>Est. Cost</Text>
-                <Text style={styles.mValue}>€{challengeCostEur.toFixed(3)}</Text>
+                <Text style={styles.mValue}>EUR {challengeCostEur.toFixed(3)}</Text>
               </View>
             </View>
             <Text style={styles.smallNote}>
@@ -225,17 +225,17 @@ export function ChallengeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  scrollContent: { padding: 20, gap: 14, paddingBottom: 40 },
+  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900', letterSpacing: -0.5 },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
   hero: { gap: 10 },
   heroRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   heroTitle: { color: '#EAF0FF', fontWeight: '900', fontSize: 16, flex: 1 },
   desc: { color: '#7F92B8', fontWeight: '600', fontSize: 14 },
-  metricsRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  mLabel: { color: '#5A7099', fontSize: 12, fontWeight: '700', textTransform: 'uppercase' },
-  mValue: { color: '#EAF0FF', fontSize: 18, fontWeight: '900', marginTop: 2 },
+  metricsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
+  mLabel: { color: '#5A7099', fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
+  mValue: { color: '#EAF0FF', fontSize: 16, fontWeight: '900', marginTop: 2 },
   progressTrack: {
     height: 10,
     borderRadius: 999,
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   progressFill: { height: 10, backgroundColor: '#4DA3FF' },
-  bottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  bottomRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   savedText: { color: '#5A7099', fontWeight: '700' },
   statusPill: {
     borderWidth: 1,
@@ -275,4 +275,3 @@ const styles = StyleSheet.create({
   primaryText: { color: '#0B1220', fontWeight: '900', fontSize: 16 },
   smallNote: { color: '#5A7099', fontWeight: '600', marginTop: 8, textAlign: 'center' },
 });
-

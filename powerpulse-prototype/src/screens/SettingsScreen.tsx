@@ -63,11 +63,11 @@ export function SettingsScreen() {
           <View style={styles.profileIcon}>
             <Ionicons name="person" size={24} color="#4DA3FF" />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={styles.profileText}>
             {user ? (
               <>
-                <Text style={styles.profileName}>{user.name}</Text>
-                <Text style={styles.profileEmail}>{user.email}</Text>
+                <Text style={styles.profileName} numberOfLines={1}>{user.name}</Text>
+                <Text style={styles.profileEmail} numberOfLines={1}>{user.email}</Text>
                 <Pressable onPress={logout} style={({ pressed }) => [styles.logoutBtn, pressed && { opacity: 0.7 }]}>
                   <Text style={styles.logoutText}>Log Out</Text>
                 </Pressable>
@@ -173,11 +173,12 @@ export function SettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  scrollContent: { padding: 20, gap: 14, paddingBottom: 40 },
+  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
   header: { gap: 2 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900' },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600' },
-  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 20, padding: 20 },
+  profileCard: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },
+  profileText: { flex: 1, minWidth: 0 },
   profileIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(77, 163, 255, 0.1)', alignItems: 'center', justifyContent: 'center' },
   profileName: { color: '#EAF0FF', fontSize: 18, fontWeight: '900' },
   profileEmail: { color: '#5A7099', fontSize: 13, marginTop: 2, fontWeight: '600' },
@@ -190,9 +191,9 @@ const styles = StyleSheet.create({
   time: { color: '#5A7099', fontSize: 12 },
   strong: { color: '#EAF0FF', fontWeight: '900', fontSize: 14 },
   smallNote: { color: '#5A7099', fontSize: 11, fontWeight: '600', marginTop: 4 },
-  tariffRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  rowCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 20 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  tariffRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  rowCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 16 },
+  infoRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   budgetRow: { flexDirection: 'row', gap: 10 },
   input: { flex: 1, backgroundColor: '#0B1220', borderColor: '#22304A', borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 12, color: '#EAF0FF', fontWeight: '800' },
   saveBtn: { backgroundColor: '#4DA3FF', borderRadius: 12, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },

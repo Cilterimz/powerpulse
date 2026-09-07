@@ -8,7 +8,6 @@ export type AuthUser = {
 export type AuthResponse = {
   user?: AuthUser;
   token?: string;
-  requiresEmailConfirmation?: boolean;
 };
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -44,18 +43,24 @@ async function request(path: string, body: Record<string, unknown> = {}, headers
   }
 
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error_description || result.msg || result.message || 'Authentication failed.');
+  if (!response.ok) {
+    const message = result.error_description || result.msg || result.message || 'Authentication failed.';
+    if (String(message).toLowerCase().includes('sending email')) {
+      throw new Error('Registration is blocked by Supabase settings. Turn off Confirm email under Authentication > Providers > Email, then restart the app.');
+    }
+    throw new Error(message);
+  }
   return result;
 }
 
 export async function register(input: { name: string; email: string; password: string; isFromKosovo: boolean }): Promise<AuthResponse> {
-  const result = await request(`/auth/v1/signup?redirect_to=${encodeURIComponent('powerpulse://auth/callback')}`, {
+  const result = await request('/auth/v1/signup', {
     email: input.email,
     password: input.password,
     data: { full_name: input.name, is_from_kosovo: input.isFromKosovo },
   });
   if (!result.access_token) {
-    return { requiresEmailConfirmation: true };
+    throw new Error('Registration needs immediate activation. Turn off Confirm email under Authentication > Providers > Email, then restart the app.');
   }
   return { user: toAuthUser(result.user), token: result.access_token };
 }
@@ -65,7 +70,3 @@ export async function login(input: { email: string; password: string }): Promise
   return { user: toAuthUser(result.user), token: result.access_token };
 }
 
-export async function userFromAccessToken(token: string): Promise<AuthUser> {
-  const result = await request('/auth/v1/user', {}, { Authorization: `Bearer ${token}` }, 'GET');
-  return toAuthUser(result);
-}

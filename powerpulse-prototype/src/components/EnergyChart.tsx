@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 export type ChartPoint = {
@@ -25,7 +25,8 @@ export function EnergyChart(props: {
   type?: 'line' | 'bar';
   accent?: string;
 }) {
-  const width = 320;
+  const { width: windowWidth } = useWindowDimensions();
+  const width = Math.max(248, Math.min(340, windowWidth - 72));
   const height = 150;
   const padding = 22;
   const points = props.points.length ? props.points : [{ label: '0', value: 0 }];
@@ -35,10 +36,10 @@ export function EnergyChart(props: {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Text style={styles.title}>{props.title}</Text>
-        <Text style={styles.meta}>Avg {(points.reduce((sum, p) => sum + p.value, 0) / points.length).toFixed(2)} kWh</Text>
+        <Text style={styles.title} numberOfLines={1}>{props.title}</Text>
+        <Text style={styles.meta} numberOfLines={1}>Avg {(points.reduce((sum, p) => sum + p.value, 0) / points.length).toFixed(2)} kWh</Text>
       </View>
-      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={styles.svg}>
         {[0, 1, 2].map((line) => {
           const y = padding + line * ((height - padding * 2) / 2);
           return <Line key={line} x1={padding} x2={width - padding} y1={y} y2={y} stroke="#22304A" strokeWidth="1" />;
@@ -80,8 +81,9 @@ export function EnergyChart(props: {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
+  wrap: { gap: 10, alignItems: 'stretch', maxWidth: '100%' },
+  svg: { maxWidth: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  title: { color: '#EAF0FF', fontWeight: '900', fontSize: 15 },
-  meta: { color: '#7F92B8', fontWeight: '700', fontSize: 12 },
+  title: { color: '#EAF0FF', fontWeight: '900', fontSize: 15, flex: 1 },
+  meta: { color: '#7F92B8', fontWeight: '700', fontSize: 12, flexShrink: 0 },
 });

@@ -200,7 +200,7 @@ export function InsightsScreen() {
             <View style={{ gap: 9 }}>
               {breakdown.map((b) => (
                 <View key={b.name} style={styles.breakdownRow}>
-                  <Text style={styles.legend}>{b.name}</Text>
+                  <Text style={styles.legend} numberOfLines={1}>{b.name}</Text>
                   <Text style={styles.strong}>{b.kWh.toFixed(2)} kWh</Text>
                 </View>
               ))}
@@ -234,9 +234,9 @@ export function InsightsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220' },
-  scrollContent: { padding: 20, gap: 14, paddingBottom: 40 },
+  scrollContent: { padding: 16, gap: 12, paddingBottom: 32 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { color: '#EAF0FF', fontSize: 26, fontWeight: '900' },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#5A7099', fontSize: 13, fontWeight: '600', marginTop: 2 },
   iconBtn: {
     width: 42,
@@ -251,17 +251,17 @@ const styles = StyleSheet.create({
   segment: { flexDirection: 'row', backgroundColor: '#0F1A30', borderRadius: 12, padding: 4, borderColor: '#22304A', borderWidth: 1 },
   segmentBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 9 },
   segmentBtnActive: { backgroundColor: '#4DA3FF' },
-  segmentText: { color: '#7F92B8', fontWeight: '900', fontSize: 12, textTransform: 'capitalize' },
+  segmentText: { color: '#7F92B8', fontWeight: '900', fontSize: 11, textTransform: 'capitalize' },
   segmentTextActive: { color: '#0B1220' },
-  statsGrid: { flexDirection: 'row', gap: 10 },
-  statCard: { flex: 1, gap: 4 },
+  statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  statCard: { flexGrow: 1, flexBasis: 140, minWidth: 0, gap: 4 },
   statLabel: { color: '#5A7099', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8 },
-  statValue: { color: '#EAF0FF', fontSize: 18, fontWeight: '900' },
+  statValue: { color: '#EAF0FF', fontSize: 16, fontWeight: '900' },
   sectionTitle: { color: '#EAF0FF', fontWeight: '900', fontSize: 16 },
   note: { color: '#5A7099', fontWeight: '600', fontSize: 13 },
   strong: { color: '#EAF0FF', fontWeight: '900', fontSize: 14 },
-  legend: { color: '#9DB0D8', fontWeight: '700', flex: 1, fontSize: 14 },
-  breakdownRow: { flexDirection: 'row', alignItems: 'center' },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  legend: { color: '#9DB0D8', fontWeight: '700', flex: 1, minWidth: 0, fontSize: 14 },
+  breakdownRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   divider: { height: 1, backgroundColor: '#22304A', marginVertical: 4 },
 });

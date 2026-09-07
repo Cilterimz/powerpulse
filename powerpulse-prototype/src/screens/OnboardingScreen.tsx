@@ -76,7 +76,7 @@ export function OnboardingScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#0B1220', padding: 16, gap: 12 },
-  title: { color: '#EAF0FF', fontSize: 22, fontWeight: '900' },
+  title: { color: '#EAF0FF', fontSize: 24, fontWeight: '900' },
   subtitle: { color: '#9DB0D8', marginTop: -8 },
   cardTitle: { color: '#EAF0FF', fontWeight: '900', fontSize: 16 },
   label: { color: '#9DB0D8', fontSize: 12, marginBottom: 6, fontWeight: '700' },
@@ -104,4 +104,3 @@ const styles = StyleSheet.create({
   primaryText: { color: '#0B1220', fontWeight: '900' },
   note: { color: '#7F92B8', fontWeight: '600', marginTop: 2 },
 });
-
